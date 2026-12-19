@@ -2,9 +2,9 @@
 Contributors: ishitaka
 Tags: security, login, two factor, brute force, maintenance
 Requires at least: 6.0
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 3.11.0
+Stable tag: 3.11.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -70,6 +70,10 @@ Please initialize the settings.
 Please install mbstring and GD module.
 
 == Changelog ==
+
+= 3.11.1 =
+
+* Fixed a vulnerability that allowed two-factor authentication to be bypass.
 
 = 3.11.0 =
 

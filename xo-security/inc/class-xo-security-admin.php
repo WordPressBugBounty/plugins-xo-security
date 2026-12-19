@@ -683,7 +683,8 @@ class XO_Security_Admin {
 		if ( $login_languages ) {
 			echo '<p><code>' . esc_html( $login_languages ) . '</code></p>';
 		} else {
-			$lang = strtolower( substr( $this->parent->get_language(), 0, 2 ) );
+			$lang = $this->parent->get_language();
+			$lang = empty( $lang ) ? '' : strtolower( substr( $lang, 0, 2 ) );
 			echo '<p><code>' . esc_html__( 'Disabled', 'xo-security' ) . '</code></p>';
 			echo '<p class="description">' . esc_html__( 'XO_SECURITY_LANGUAGE_WHITE_LIST set by a constant.', 'xo-security' ) . '</p>';
 			/* translators: %s Language */

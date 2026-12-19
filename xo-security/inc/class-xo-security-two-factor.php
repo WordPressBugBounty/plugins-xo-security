@@ -56,6 +56,7 @@ class XO_Security_Two_Factor {
 		add_action( 'login_init', array( $this, 'login_init' ), 0 );
 		add_action( 'wp_login', array( $this, 'wp_login' ), 0, 2 );
 		add_filter( 'login_message', array( $this, 'login_message' ) );
+		add_filter( 'authenticate', array( $this, 'authenticate' ), 31 );
 	}
 
 	/**
@@ -223,7 +224,7 @@ class XO_Security_Two_Factor {
 	 * @since 3.11.0
 	 *
 	 * @param string $token Challenge token.
-	 * @return string Transient key.	 
+	 * @return string Transient key.
 	 */
 	private function get_challenge_key( $token ) {
 		return 'xo_security_2fa_' . hash( 'sha256', $token );
@@ -239,8 +240,8 @@ class XO_Security_Two_Factor {
 	 */
 	private function create_challenge( $user ) {
 		$token       = wp_generate_password( 32, false, false );
-		$rememberme  = ! empty( $_REQUEST['rememberme'] );
-		$redirect_to = isset( $_REQUEST['redirect_to'] ) ? wp_validate_redirect( wp_unslash( $_REQUEST['redirect_to'] ), admin_url() ) : admin_url(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$rememberme  = ! empty( $_REQUEST['rememberme'] );// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$redirect_to = isset( $_REQUEST['redirect_to'] ) ? wp_validate_redirect( esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ), admin_url() ) : admin_url(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		set_transient(
 			$this->get_challenge_key( $token ),
@@ -283,7 +284,7 @@ class XO_Security_Two_Factor {
 				<input type="text" name="google_authenticator_code" id="google_authenticator_code" class="input" value="" maxlength="6" size="6" required="required" autocomplete="off" spellcheck="false" autofocus />
 			</p>
 			<p class="submit">
-				<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( 'Log In' ); ?>" />
+				<input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="<?php echo esc_attr( __( 'Log In', 'xo-security' ) ); ?>" />
 				<input type="hidden" name="redirect_to" value="<?php echo esc_attr( $redirect_to ); ?>" />
 				<input type="hidden" name="testcookie" value="1" />
 			</p>
@@ -362,11 +363,11 @@ class XO_Security_Two_Factor {
 		}
 
 		$token       = isset( $_POST['xo_security_two_factor_token'] ) ? sanitize_text_field( wp_unslash( $_POST['xo_security_two_factor_token'] ) ) : '';
-		$redirect_to = isset( $_POST['redirect_to'] ) ? wp_validate_redirect( wp_unslash( $_POST['redirect_to'] ), admin_url() ) : admin_url();
+		$redirect_to = isset( $_POST['redirect_to'] ) ? wp_validate_redirect( esc_url_raw( wp_unslash( $_POST['redirect_to'] ) ), admin_url() ) : admin_url(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		if (
 			empty( $_POST['xo_security_authenticator_nonce'] )
-			|| ! wp_verify_nonce( wp_unslash( $_POST['xo_security_authenticator_nonce'] ), 'xo_security_authenticator_code_form' )
+			|| ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['xo_security_authenticator_nonce'] ) ), 'xo_security_authenticator_code_form' )
 		) {
 			$this->display_authenticator_form( $token, $redirect_to, __( '<strong>Error:</strong> The login session is invalid. Please try again.', 'xo-security' ) );
 		}
@@ -463,7 +464,7 @@ class XO_Security_Two_Factor {
 		}
 
 		$token       = $this->create_challenge( $user );
-		$redirect_to = isset( $_REQUEST['redirect_to'] ) ? wp_validate_redirect( wp_unslash( $_REQUEST['redirect_to'] ), admin_url() ) : admin_url(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$redirect_to = isset( $_REQUEST['redirect_to'] ) ? wp_validate_redirect( esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ), admin_url() ) : admin_url(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		wp_logout();
 
@@ -472,5 +473,43 @@ class XO_Security_Two_Factor {
 		}
 
 		$this->display_authenticator_form( $token, $redirect_to );
+	}
+
+	/**
+	 * Check for whether a given user is using two-step.
+	 *
+	 * @since 3.11.1
+	 *
+	 * @param WP_User $user WP_User object.
+	 * @return bool
+	 */
+	private function is_user_using_two_factor( $user ) {
+		if ( ! $user instanceof WP_User ) {
+			return false;
+		}
+		$enable = get_user_option( 'xo_security_two_factor_enable', $user->ID );
+		if ( ! $enable ) {
+			return false;
+		}
+		$key = get_user_option( 'xo_security_two_factor_secret_key', $user->ID );
+		if ( empty( $key ) ) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Disable WP core login cookies for users that require second factor.
+	 *
+	 * @since 3.11.1
+	 *
+	 * @param WP_User|WP_Error|null $user WP_User or WP_Error object from a previous callback. Default null.
+	 * @return WP_User|WP_Error WP_User on success, WP_Error on failure.
+	 */
+	public function authenticate( $user ) {
+		if ( $this->is_user_using_two_factor( $user ) ) {
+			add_filter( 'send_auth_cookies', '__return_false', PHP_INT_MAX );
+		}
+		return $user;
 	}
 }
