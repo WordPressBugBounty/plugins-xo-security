@@ -29,6 +29,14 @@ class XO_Security_Two_Factor {
 	private $two_factor_verified = false;
 
 	/**
+	 * User ID authenticated with an application password.
+	 *
+	 * @since 3.11.2
+	 * @var array
+	 */
+	private $app_password_auth_user_ids = array();
+
+	/**
 	 * Construction.
 	 *
 	 * @since 3.9.0
@@ -56,6 +64,7 @@ class XO_Security_Two_Factor {
 		add_action( 'login_init', array( $this, 'login_init' ), 0 );
 		add_action( 'wp_login', array( $this, 'wp_login' ), 0, 2 );
 		add_filter( 'login_message', array( $this, 'login_message' ) );
+		add_action( 'application_password_did_authenticate', array( $this, 'application_password_did_authenticate' ), 10, 1 );
 		add_filter( 'authenticate', array( $this, 'authenticate' ), 31 );
 	}
 
@@ -476,6 +485,20 @@ class XO_Security_Two_Factor {
 	}
 
 	/**
+	 * Fires after an application password was used for authentication.
+	 *
+	 * @since 3.11.2
+	 *
+	 * @param WP_User $user The user who was authenticated.
+	 * @return void
+	 */
+	public function application_password_did_authenticate( $user ) {
+		if ( $user instanceof WP_User ) {
+			$this->app_password_auth_user_ids[] = (int) $user->ID;
+		}
+	}
+
+	/**
 	 * Check for whether a given user is using two-step.
 	 *
 	 * @since 3.11.1
@@ -509,6 +532,12 @@ class XO_Security_Two_Factor {
 	public function authenticate( $user ) {
 		if ( $this->is_user_using_two_factor( $user ) ) {
 			add_filter( 'send_auth_cookies', '__return_false', PHP_INT_MAX );
+
+			if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST || defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+				if ( ! in_array( (int) $user_id, $this->app_password_auth_user_ids, true ) ) {
+					return new WP_Error( 'invalid_application_credentials', __( 'Login for user disabled.', 'xo-security' ) );
+				}
+			}
 		}
 		return $user;
 	}
